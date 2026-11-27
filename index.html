@@ -140,8 +140,8 @@ select:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px rgba(
 /* 一覧のステータスバッジをクリックしてその場で変更できるようにする */
 .badge-status-click{cursor:pointer}
 .badge-status-click:hover{filter:brightness(0.95);box-shadow:0 0 0 2px rgba(0,0,0,.06)}
-.status-quick-menu{display:none;position:fixed;z-index:300;background:#fff;border:1px solid var(--gray-300);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.18);padding:5px;min-width:170px}
-.status-quick-menu-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border-radius:6px;cursor:pointer}
+.status-quick-menu{display:none;position:fixed;z-index:300;-webkit-overflow-scrolling:touch;background:#fff;border:1px solid var(--gray-300);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.18);padding:5px;min-width:170px}
+.status-quick-menu-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;border-radius:6px;cursor:pointer}
 .status-quick-menu-item:hover{background:var(--gray-100)}
 .status-quick-menu-check{color:var(--primary);font-weight:700;font-size:12px}
 
@@ -1606,7 +1606,7 @@ function printInspectionSheet(){
   setTimeout(done,60000);
 }
 
-const APP_BUILD='2026-11-20e';
+const APP_BUILD='2026-11-27a';
 // 【新表示の試験運用】写真のDrive保存状態の表示と、通知の出し方を新しくしたもの。
 // まず利用者の端末だけで試すため、URLに ?beta=1 を付けて開いた端末でのみ有効にする
 // （以後その端末では記憶される。?beta=0 で元の表示に戻る）。問題なければ全員に有効化する。
@@ -2687,7 +2687,7 @@ function renderDetail(){
       <div class="section-title"><span class="section-title-label">📊 ステータス</span></div>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
         ${eq.retired?`<span class="badge badge-gray" style="font-size:13px;padding:4px 12px">🗑 撤去済み${eq.retiredAt?`（${eq.retiredAt}）`:''}</span>`:''}
-        <span class="badge ${s.cls}" style="font-size:13px;padding:4px 12px">${s.label}</span>
+        <span class="badge ${s.cls}${eq.retired?'':' badge-status-click'}" style="font-size:13px;padding:4px 12px" ${eq.retired?'':`onclick="openStatusQuickChange(${eq.id},event)" title="タップでステータスを変更"`}>${s.label}${eq.retired?'':' ▾'}</span>
         ${eq.note?`<span style="font-size:13px;color:var(--gray-500)">${eq.note}</span>`:''}
       </div>
     </div>
@@ -5331,10 +5331,23 @@ function openStatusQuickChange(id,ev){
     </div>`
   ).join('')||'<div class="dup-empty">ステータスが登録されていません</div>';
   const rect=(ev&&ev.currentTarget?ev.currentTarget:document.body).getBoundingClientRect();
-  const menuWidth=180;
-  menu.style.left=Math.max(4,Math.min(rect.left,window.innerWidth-menuWidth-4))+'px';
-  menu.style.top=(rect.bottom+4+window.scrollY>window.innerHeight+window.scrollY-160?rect.top-4-160:rect.bottom+4)+'px';
+  // メニューは画面に固定表示（position:fixed）なので、画面内の座標で置く。
+  // いったん表示して実際の高さ・幅を測り、画面の下や右に見切れないように位置を決める
+  // （高さを決め打ちにしていた頃は、iPhoneでステータスの数が多いと下に見切れて選べなかった）。
   menu.style.display='block';
+  menu.style.visibility='hidden';
+  const vh=(window.visualViewport?window.visualViewport.height:window.innerHeight);
+  const vw=(window.visualViewport?window.visualViewport.width:window.innerWidth);
+  menu.style.maxHeight=(vh-16)+'px';
+  menu.style.overflowY='auto';
+  const mh=menu.offsetHeight,mw=menu.offsetWidth||180;
+  let left=Math.max(4,Math.min(rect.left,vw-mw-4));
+  let top=rect.bottom+4;
+  if(top+mh>vh-4)top=rect.top-4-mh;      // 下に入らなければ、バッジの上に出す
+  top=Math.max(4,Math.min(top,vh-mh-4));  // 最終的に必ず画面内へ収める
+  menu.style.left=left+'px';
+  menu.style.top=top+'px';
+  menu.style.visibility='visible';
   setTimeout(()=>document.addEventListener('click',closeStatusQuickMenu,{once:true}),0);
 }
 function closeStatusQuickMenu(){
