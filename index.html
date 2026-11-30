@@ -492,6 +492,22 @@ optgroup{font-weight:700}
 .insp-page img{position:absolute;inset:0;width:100%;height:100%;display:block}
 .insp-f{position:absolute;color:#111;line-height:1.15;white-space:nowrap;font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",sans-serif;font-weight:500}
 .insp-f.wrap{white-space:pre-line}
+.insp-mk{transform:translate(-50%,-50%);font-weight:700;line-height:1;text-align:center}
+.insp-circ{transform:translate(-50%,-50%);border:.28cqw solid #111;border-radius:50%;box-sizing:border-box;background:transparent}
+.insp-circ.insp-pill{border-radius:999px}
+.if-sec{font-size:13px;font-weight:700;margin:14px 0 6px;color:var(--gray-700,#374151)}
+.if-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.if-chip{border:1px solid var(--gray-300);border-radius:6px;padding:7px 11px;background:#fff;font-size:14px;min-width:40px;text-align:center;cursor:pointer;color:#111}
+.if-chip.on{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:700}
+.if-chip.ng.on{background:#c62828;border-color:#c62828}
+.if-group{font-size:12px;font-weight:700;color:var(--primary);margin:10px 0 2px}
+.if-item{padding:6px 0;border-bottom:1px dashed var(--gray-200)}
+.if-item.off{opacity:.38;pointer-events:none}
+.if-item-label{font-size:13px;margin-bottom:5px}
+.if-item .if-chip{padding:5px 0;min-width:44px;font-size:14px}
+.if-legend{font-size:11px;color:#555;margin-top:2px}
+.insp-hist-badge{display:inline-block;padding:2px 9px;border-radius:10px;font-size:12px;font-weight:700}
+.insp-hist-badge.good{background:#e3f4e6;color:#1b6e2d}.insp-hist-badge.bad{background:#fde4e2;color:#b3261e}
 @media print{
   @page{size:A4 portrait;margin:0}
   body.printing-inspect>*:not(#inspectOverlay){display:none!important}
@@ -660,6 +676,35 @@ optgroup{font-weight:700}
   <div class="insp-bar"><button class="insp-close" onclick="closeInspectionSheet()">← 戻る</button><span id="inspCount" style="font-size:12px;color:#555;flex:1;text-align:center"></span><button class="insp-print" onclick="printInspectionSheet()">🖨 印刷／PDF</button></div>
   <div class="insp-note" id="inspNote">点検日・点検結果・特記事項・点検実施者は、印刷後に手書きで記入します。</div>
   <div id="inspPages"></div>
+</div>
+
+<!-- ════ 点検表の入力（パンタ式リフト） ════ -->
+<div class="modal-overlay" id="inspFormOverlay" onclick="if(event.target===this)closeInspForm()">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="inspFormTitle">📋 点検表を入力</div>
+      <button class="btn-close" onclick="closeInspForm()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">点検実施日 <span class="required">*</span></label><input type="date" class="form-input" id="if_date"></div>
+        <div class="form-group"><label class="form-label">点検実施者</label><input type="text" class="form-input" id="if_inspector" placeholder="氏名"></div>
+      </div>
+      <div class="if-sec">リフトの種類</div>
+      <div class="if-row" id="ifKinds"></div>
+      <div class="if-sec" style="display:flex;justify-content:space-between;align-items:center"><span>点検項目</span><button class="if-chip" type="button" onclick="inspFormAllOk()">全部「レ」</button></div>
+      <div class="if-legend">レ 異常なし／× 修理・交換／C 清掃／T 締付／A 調整／L 注油（もう一度押すと取り消し）</div>
+      <div id="ifItems"></div>
+      <div class="if-sec">点検結果</div>
+      <div class="if-row" id="ifResult"></div>
+      <div class="form-group" style="margin-top:14px"><label class="form-label">特記事項</label><textarea class="form-input" id="if_note" style="min-height:90px" placeholder="特記事項（点検表の罫線6行分まで印字されます）"></textarea></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-cancel" onclick="closeInspForm()">キャンセル</button>
+      <button class="btn-save" onclick="saveInspForm(false)">💾 保存</button>
+      <button class="btn-save" onclick="saveInspForm(true)">💾 保存して出力</button>
+    </div>
+  </div>
 </div>
 
 <!-- ════ 機器追加/編集モーダル ════ -->
@@ -1477,7 +1522,36 @@ const INSPECTION_TEMPLATES=[
   // パンタ式（アーム無／アーム無(土間置)／アーム付／アヴェンタスのチェックは手書き）
   {id:'panta',label:'パンタ式リフト保守定期点検表',img:'tpl_panta.jpg',
    match:eq=>/パンタ/.test(String(eq.name||'')),
-   checks:[],pickCheck:()=>-1,..._INSP_COMMON},
+   checks:[],pickCheck:()=>-1,..._INSP_COMMON,
+   // 点検結果を画面で入力して印字するための定義（座標は点検表画像 1241×1754 上のピクセル）
+   form:{
+     year:{x:922,y:205,w:66,size:26},month:{x:1024,y:205,w:42,size:26},day:{x:1112,y:205,w:30,size:26},
+     kinds:[{label:'アーム無',x:92,y:381},{label:'アーム無(土間置)',x:253,y:381},{label:'アーム付',x:491,y:381},{label:'アヴェンタス',x:702,y:381}],
+     boxX:767,
+     items:[
+       {g:'油圧系統',label:'シリンダー配管接続部のオイル漏れ',y:549},
+       {g:'',label:'ポンプユニットの油漏れ・油量',y:578},
+       {g:'安全装置',label:'爪の変形・摩耗',y:653},
+       {g:'リンク部',label:'軸受の錆・摩耗・ガタ',y:731},
+       {g:'',label:'給油の状態',y:761},
+       {g:'受台・アーム',label:'傾き・左右高さの状況',y:834},
+       {g:'',label:'ゴムパッドの状況（※1 アーム付）',y:862,only:2},
+       {g:'',label:'ラチェットロックの状況（※2 アヴェンタス）',y:890,only:3},
+       {g:'',label:'アーム振止装置の作動状況（※2 アヴェンタス）',y:918,only:3},
+       {g:'ローラー',label:'回転状況',y:994},
+       {g:'',label:'外周の摩耗',y:1024},
+       {g:'',label:'給油の状況',y:1052},
+       {g:'操作スイッチ',label:'スイッチの破損',y:1125},
+       {g:'',label:'コード被膜の破損・摩耗',y:1155},
+       {g:'',label:'各スイッチの機能',y:1184},
+       {g:'減圧弁',label:'外観の破損・エア一圧',y:1256},
+       {g:'アンカーボルト',label:'ゆるみの状況',y:1330}
+     ],
+     good:{x:1009,y:283,w:34,h:34},bad:{x:1009,y:324,w:34,h:34},
+     ngs:[{label:'要修理',x:1095,y:324,w:68,h:22},{label:'緊急修理必要',x:1094,y:346,w:116,h:22},{label:'修理不可',x:1094,y:367,w:68,h:22},{label:'使用禁止',x:1094,y:388,w:68,h:22}],
+     note:{x:80,w:515,size:26,ys:[1424,1464,1504,1544,1584,1626]},
+     inspector:{x:668,y:1462,w:486,h:160,size:36}
+   }},
   // マルチユース（＝ドライブオンリフト）（フラットキット付／無のチェックは手書き）
   {id:'multi',label:'マルチユースリフト保守定期点検表（ドライブオンリフト）',img:'tpl_multi.jpg',
    match:eq=>/ドライブオン|マルチユース/.test(String(eq.name||'')),
@@ -1568,13 +1642,13 @@ function _inspField(f,text,wrap){
          :`bottom:${_inspPct(INSPECTION_IMG_H-f.y,INSPECTION_IMG_H)};`);
   return `<div class="insp-f${wrap?' wrap':''}" style="${pos}font-size:${fs}">${_inspEsc(text)}</div>`;
 }
-function _inspectionPageHtml(eq,t){
+function _inspectionPageHtml(eq,t,rec){
   const co=getCompany(eq.companyId),st=getStore(eq.companyId,eq.storeId);
   const customer=[co&&co.name,st&&st.name].filter(Boolean).join('\n');
   const ci=t.pickCheck?t.pickCheck(eq):-1;
   const chk=(ci>=0&&t.checks[ci])?`<div class="insp-f" style="left:${_inspPct(t.checks[ci].x-2,INSPECTION_IMG_W)};top:${_inspPct(t.checks[ci].y-8,INSPECTION_IMG_H)};font-size:${(36/INSPECTION_IMG_W*100).toFixed(3)}cqw;font-weight:700">✓</div>`:'';
   return `<div class="insp-page" style="container-type:inline-size"><img src="${t.img}" alt="">`+
-    _inspField(t.customer,customer,true)+_inspField(t.model,eq.model)+_inspField(t.serial,eq.serial)+_inspField(t.bay,eq.bay)+chk+`</div>`;
+    _inspField(t.customer,customer,true)+_inspField(t.model,eq.model)+_inspField(t.serial,eq.serial)+_inspField(t.bay,eq.bay)+chk+((rec&&t.form)?_inspFormHtml(rec,t.form):'')+`</div>`;
 }
 function openInspectionSheet(list){
   const pages=[],skipped=[];
@@ -1593,6 +1667,148 @@ function openInspectionSheetForList(){
   openInspectionSheet(list);
 }
 function openInspectionSheetForCurrent(){if(currentEq)openInspectionSheet([currentEq]);}
+
+/* ════ 点検表の入力・保存・履歴（パンタ式リフト／2026-12-01） ════
+   点検の結果は機器ごとに eq.inspections に保存する（保守履歴とは別）。履歴の「出力」から、
+   保存した内容を点検表の上に印字して再出力できる。 */
+const INSP_SYMBOLS=['レ','×','C','T','A','L'];
+function _inspMark(cx,cy,txt,size){
+  return `<div class="insp-f insp-mk" style="left:${_inspPct(cx,INSPECTION_IMG_W)};top:${_inspPct(cy,INSPECTION_IMG_H)};font-size:${(size/INSPECTION_IMG_W*100).toFixed(3)}cqw">${_inspEsc(txt)}</div>`;
+}
+function _inspCircle(cx,cy,w,h,pill){
+  return `<div class="insp-f insp-circ${pill?' insp-pill':''}" style="left:${_inspPct(cx,INSPECTION_IMG_W)};top:${_inspPct(cy,INSPECTION_IMG_H)};width:${_inspPct(w,INSPECTION_IMG_W)};height:${_inspPct(h,INSPECTION_IMG_H)}"></div>`;
+}
+// 文章を、1行に入る幅ごとに分ける（改行も尊重）
+function _inspSplitLines(text,size,w){
+  const out=[];
+  String(text||'').split('\n').forEach(par=>{
+    let cur='';
+    for(const ch of par){
+      if(cur&&_inspTextWidth(cur+ch,size)>w){out.push(cur);cur=ch;}else cur+=ch;
+    }
+    out.push(cur);
+  });
+  return out;
+}
+function _inspFormHtml(r,f){
+  let h='';
+  const d=String(r.date||'').split('-');
+  if(d.length===3&&+d[0]){h+=_inspField(f.year,String(+d[0]))+_inspField(f.month,String(+d[1]))+_inspField(f.day,String(+d[2]));}
+  if(r.kind>=0&&f.kinds[r.kind])h+=_inspMark(f.kinds[r.kind].x,f.kinds[r.kind].y,'✓',34);
+  f.items.forEach((it,i)=>{const sy=(r.checks||{})[i];if(sy)h+=_inspMark(f.boxX,it.y,sy,(sy==='レ'||sy==='×')?24:22);});
+  if(r.result==='良')h+=_inspCircle(f.good.x,f.good.y,f.good.w,f.good.h);
+  if(r.result==='否'){
+    h+=_inspCircle(f.bad.x,f.bad.y,f.bad.w,f.bad.h);
+    const n=f.ngs.find(x=>x.label===r.ng);if(n)h+=_inspCircle(n.x,n.y,n.w+8,n.h-2,true);
+  }
+  _inspSplitLines(r.note,f.note.size,f.note.w).slice(0,f.note.ys.length).forEach((ln,i)=>{
+    h+=_inspField({x:f.note.x,y:f.note.ys[i],w:f.note.w,size:f.note.size},ln);
+  });
+  h+=_inspField(f.inspector,r.inspector||'',true);
+  return h;
+}
+function _eqHasInspForm(eq){const t=_inspectionTemplateFor(eq);return !!(t&&t.form);}
+let _ifEditId=null,_ifState=null;
+function _inspGuessKind(eq){
+  const n=String(eq.name||'')+' '+String(eq.model||'');
+  if(/アヴェンタス/.test(n))return 3;if(/土間/.test(n))return 1;if(/アーム付/.test(n))return 2;if(/アーム無|アーム無し/.test(n))return 0;return -1;
+}
+function openInspForm(editId){
+  const eq=currentEq;if(!eq)return;
+  const t=_inspectionTemplateFor(eq);if(!t||!t.form){showToast('⚠ この機器の点検表入力にはまだ対応していません','error');return;}
+  const rec=editId?(eq.inspections||[]).find(x=>x.id===editId):null;
+  _ifEditId=rec?rec.id:null;
+  const last=(eq.inspections||[]).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))).pop();
+  let savedInspector='';try{savedInspector=localStorage.getItem('inspInspector')||'';}catch(e){}
+  _ifState={kind:rec?rec.kind:_inspGuessKind(eq),checks:Object.assign({},rec?rec.checks:{}),result:rec?rec.result:'',ng:rec?(rec.ng||''):''};
+  document.getElementById('if_date').value=rec?rec.date:new Date().toISOString().slice(0,10);
+  document.getElementById('if_inspector').value=rec?(rec.inspector||''):((last&&last.inspector)||savedInspector);
+  document.getElementById('if_note').value=rec?(rec.note||''):'';
+  document.getElementById('inspFormTitle').textContent=rec?'📋 点検表を編集':'📋 点検表を入力';
+  renderInspForm();
+  document.getElementById('inspFormOverlay').classList.add('show');
+}
+function closeInspForm(){document.getElementById('inspFormOverlay').classList.remove('show');_ifEditId=null;}
+function _ifItemOff(it){const k=_ifState.kind;return it.only!=null&&k>=0&&k!==it.only;}
+function renderInspForm(){
+  const eq=currentEq,f=_inspectionTemplateFor(eq).form,st=_ifState;
+  document.getElementById('ifKinds').innerHTML=f.kinds.map((k,i)=>`<button type="button" class="if-chip${st.kind===i?' on':''}" onclick="inspFormKind(${i})">${k.label}</button>`).join('');
+  document.getElementById('ifItems').innerHTML=f.items.map((it,i)=>{
+    const off=_ifItemOff(it);
+    return (it.g?`<div class="if-group">◇${it.g}</div>`:'')+
+      `<div class="if-item${off?' off':''}"><div class="if-item-label">${it.label}</div><div class="if-row">`+
+      INSP_SYMBOLS.map(sy=>`<button type="button" class="if-chip${st.checks[i]===sy?' on':''}" onclick="inspFormCheck(${i},'${sy}')">${sy}</button>`).join('')+`</div></div>`;
+  }).join('');
+  document.getElementById('ifResult').innerHTML=
+    `<button type="button" class="if-chip${st.result==='良'?' on':''}" onclick="inspFormResult('良')">良</button>`+
+    `<button type="button" class="if-chip ng${st.result==='否'?' on':''}" onclick="inspFormResult('否')">否</button>`+
+    (st.result==='否'?f.ngs.map(n=>`<button type="button" class="if-chip ng${st.ng===n.label?' on':''}" onclick="inspFormNg('${n.label}')">${n.label}</button>`).join('')+
+      '<div class="if-legend" style="width:100%">※「否」を保存しても、機器のステータスは自動では変わりません。必要なら詳細画面のステータスをタップして変更してください。</div>':'');
+}
+function inspFormKind(i){
+  const f=_inspectionTemplateFor(currentEq).form;
+  _ifState.kind=(_ifState.kind===i)?-1:i;
+  // 種類に合わない項目の入力は消す
+  f.items.forEach((it,n)=>{if(_ifItemOff(it))delete _ifState.checks[n];});
+  renderInspForm();
+}
+function inspFormCheck(i,sy){if(_ifState.checks[i]===sy)delete _ifState.checks[i];else _ifState.checks[i]=sy;renderInspForm();}
+function inspFormAllOk(){
+  const f=_inspectionTemplateFor(currentEq).form;
+  f.items.forEach((it,i)=>{if(!_ifItemOff(it)&&!_ifState.checks[i])_ifState.checks[i]='レ';});
+  renderInspForm();
+}
+function inspFormResult(v){_ifState.result=(_ifState.result===v)?'':v;if(_ifState.result!=='否')_ifState.ng='';renderInspForm();}
+function inspFormNg(v){_ifState.ng=(_ifState.ng===v)?'':v;renderInspForm();}
+function saveInspForm(thenPrint){
+  const eq=currentEq;if(!eq)return;
+  const date=document.getElementById('if_date').value;
+  if(!date){showToast('⚠ 点検実施日を入力してください','error');return;}
+  const inspector=document.getElementById('if_inspector').value.trim();
+  const rec={id:_ifEditId||('i'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)),date,kind:_ifState.kind,
+    checks:Object.assign({},_ifState.checks),result:_ifState.result,ng:_ifState.result==='否'?_ifState.ng:'',
+    note:document.getElementById('if_note').value.trim(),inspector};
+  if(!eq.inspections)eq.inspections=[];
+  const idx=eq.inspections.findIndex(x=>x.id===rec.id);
+  if(idx>=0)eq.inspections[idx]=rec;else eq.inspections.push(rec);
+  try{if(inspector)localStorage.setItem('inspInspector',inspector);}catch(e){}
+  _saveEq(eq);
+  closeInspForm();renderDetail();simulateCloudSync();
+  showToast(idx>=0?'✅ 点検結果を更新しました':'✅ 点検結果を保存しました','success');
+  if(rec.result==='否')setTimeout(()=>showToast('⚠ 点検結果が「否」です。必要ならステータスを変更してください','error'),1800);
+  if(thenPrint)openInspectionRecord(eq.id,rec.id);
+}
+function openInspectionRecord(eqId,recId){
+  const eq=equipments.find(e=>e.id===eqId);if(!eq)return;
+  const rec=(eq.inspections||[]).find(x=>x.id===recId);const t=_inspectionTemplateFor(eq);
+  if(!rec||!t||!t.form){showToast('⚠ 点検結果が見つかりません','error');return;}
+  _inspPageCss='';_inspDocTitle='点検表_'+(eq.name||'')+'_'+rec.date;
+  document.getElementById('inspNote').textContent='保存した点検結果を印字しています。印刷／PDFで出力できます。';
+  document.getElementById('inspPages').innerHTML=_inspectionPageHtml(eq,t,rec);
+  document.getElementById('inspCount').textContent='1枚';
+  document.getElementById('inspectOverlay').classList.add('show');
+  document.getElementById('inspectOverlay').scrollTop=0;
+}
+function deleteInspection(eqId,recId){
+  const eq=equipments.find(e=>e.id===eqId);if(!eq)return;
+  const rec=(eq.inspections||[]).find(x=>x.id===recId);if(!rec)return;
+  if(!confirm(`${rec.date} の点検結果を削除しますか？（元に戻せません）`))return;
+  eq.inspections=eq.inspections.filter(x=>x.id!==recId);
+  _saveEq(eq);renderDetail();showToast('🗑 点検結果を削除しました','success');
+}
+function _inspHistoryHtml(eq){
+  const t=_inspectionTemplateFor(eq);if(!t||!t.form)return '';
+  const list=(eq.inspections||[]).slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  const body=list.length===0?'<div class="history-empty">点検履歴はまだありません</div>':list.map(r=>{
+    const kind=(r.kind>=0&&t.form.kinds[r.kind])?t.form.kinds[r.kind].label:'';
+    const badge=r.result?`<span class="insp-hist-badge ${r.result==='良'?'good':'bad'}">${r.result==='良'?'良':'否'+(r.ng?'：'+_inspEsc(r.ng):'')}</span>`:'';
+    return `<div class="history-card"><div class="history-card-top"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="history-date">📅 ${_inspEsc(r.date)}</span>${badge}<span class="history-nss">👷 ${_inspEsc(r.inspector||'—')}</span></div>
+      <span style="display:flex;gap:2px;flex-shrink:0"><button class="btn-edit-history" onclick="openInspForm('${r.id}')" title="編集">✏️</button><button class="btn-del-history" onclick="deleteInspection(${eq.id},'${r.id}')" title="削除">🗑</button></span></div>
+      <div class="history-content">${kind?_inspEsc(kind)+'　':''}${Object.keys(r.checks||{}).length}項目入力${r.note?'<br>📝 '+_inspEsc(r.note).replace(/\n/g,'<br>'):''}</div>
+      <div style="margin-top:8px"><button class="btn-add-history" onclick="openInspectionRecord(${eq.id},'${r.id}')">🖨 この点検表を出力</button></div></div>`;
+  }).join('');
+  return `<div class="section"><div class="section-title"><span class="section-title-label">📋 点検履歴</span><div style="display:flex;gap:8px"><button class="btn-add-history" onclick="openInspForm()">＋ 点検表を入力</button></div></div><div class="history-list">${body}</div></div>`;
+}
 function closeInspectionSheet(){document.getElementById('inspectOverlay').classList.remove('show');document.getElementById('inspPages').innerHTML='';}
 function printInspectionSheet(){
   document.body.classList.add('printing-inspect');
@@ -1606,7 +1822,7 @@ function printInspectionSheet(){
   setTimeout(done,60000);
 }
 
-const APP_BUILD='2026-11-27a';
+const APP_BUILD='2026-12-01a';
 // 【新表示の試験運用】写真のDrive保存状態の表示と、通知の出し方を新しくしたもの。
 // まず利用者の端末だけで試すため、URLに ?beta=1 を付けて開いた端末でのみ有効にする
 // （以後その端末では記憶される。?beta=0 で元の表示に戻る）。問題なければ全員に有効化する。
@@ -2746,6 +2962,7 @@ function renderDetail(){
       </div>
       <div class="history-list">${maintenanceHTML}</div>
     </div>
+    ${_inspHistoryHtml(eq)}
   `;
 }
 
