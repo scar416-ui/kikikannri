@@ -690,8 +690,8 @@ optgroup{font-weight:700}
         <div class="form-group"><label class="form-label">点検実施日 <span class="required">*</span></label><input type="date" class="form-input" id="if_date"></div>
         <div class="form-group"><label class="form-label">点検実施者</label><input type="text" class="form-input" id="if_inspector" placeholder="氏名"></div>
       </div>
-      <div class="if-sec">リフトの種類</div>
-      <div class="if-row" id="ifKinds"></div>
+      <div id="ifKindsWrap"><div class="if-sec">機器の種類</div>
+      <div class="if-row" id="ifKinds"></div></div>
       <div class="if-sec" style="display:flex;justify-content:space-between;align-items:center"><span>点検項目</span><button class="if-chip" type="button" onclick="inspFormAllOk()">全部「レ」</button></div>
       <div class="if-legend">レ 異常なし／× 修理・交換／C 清掃／T 締付／A 調整／L 注油（もう一度押すと取り消し）</div>
       <div id="ifItems"></div>
@@ -1505,6 +1505,20 @@ const _INSP_COMMON={
   serial:{x:650,y:302,w:300,size:30},
   bay:{x:650,y:348,w:300,size:30}
 };
+// 点検結果の入力定義を作る補助（座標は点検表画像 1241×1754 上のピクセル）
+// items: [グループ名,項目名,y,x(省略で boxX),対象の種類(番号 or 番号の配列)]
+function _fItems(list,boxX){return list.map(([g,label,y,x,only])=>({g,label,y,x:x||boxX,only}));}
+// 柱式・4柱・マルチ・埋設に共通の枠（点検結果欄・特記事項・点検実施者）
+function _liftForm(dates,kinds,items,boxX,guess){
+  return {
+    year:{x:dates[0]-80,y:205,w:66,size:26},month:{x:dates[1]-54,y:205,w:42,size:26},day:{x:dates[2]-43,y:205,w:30,size:26},
+    kinds,boxX,items:_fItems(items,boxX),guess:guess||[],
+    good:{x:1009,y:283,w:34,h:34},bad:{x:1009,y:324,w:34,h:34},
+    ngs:[{label:'要修理',x:1095,y:324,w:68,h:22},{label:'緊急修理必要',x:1094,y:346,w:116,h:22},{label:'修理不可',x:1094,y:367,w:68,h:22},{label:'使用禁止',x:1094,y:388,w:68,h:22}],
+    note:{x:80,w:515,size:26,ys:[1424,1464,1504,1544,1584,1626]},
+    inspector:{x:668,y:1418,w:486,h:200,size:36}
+  };
+}
 const INSPECTION_TEMPLATES=[
   {id:'lift2',label:'柱式リフト保守定期点検表（2柱・門型2柱・アーチ）',img:'tpl_lift2.jpg',
    match:eq=>{const n=String(eq.name||'');return /リフト/.test(n)&&/２柱|2柱|門型|アーチ/.test(n);},
@@ -1514,11 +1528,32 @@ const INSPECTION_TEMPLATES=[
    customer:{x:88,y:214,w:340,h:104,size:30},
    model:{x:650,y:256,w:300,size:30},
    serial:{x:650,y:302,w:300,size:30},
-   bay:{x:650,y:348,w:300,size:30}},
+   bay:{x:650,y:348,w:300,size:30},
+   form:_liftForm([1002,1078,1155],
+     [{label:'2柱(埋設)',x:92,y:381},{label:'2柱(土間置)',x:261,y:381},{label:'門型2柱',x:449,y:381},{label:'アーチ',x:600,y:381}],
+     [['油圧系統','シリンダー配管接続部のオイル漏れ',577],['','ポンプユニットの油漏れ・油量',605],
+      ['安全装置','爪、スプリングの変形・摩耗',680],['','回転軸への給油',709],['','アームロック装置',738],
+      ['ワイヤー・チェーン','錆・損傷・屈曲',815],['','給油の状態',844],
+      ['プーリー・チェーンホイール','錆・損傷状況',917],['','外周の摩耗',945],['','回転状況',973],['','給油の状況',1001],
+      ['受台・アーム','ゴムパッドの状況',1077],['','受台ネジの状況',1106],['','アームの状況',1135],
+      ['アンカーボルト','ゆるみの状況',1209],
+      ['門型2柱のみ','ルーフセンサーの状況',1284,null,2]],767)},
   // 4柱式（ドライブオン有無のチェックは機器名から判別できないため、手書き）
   {id:'lift4',label:'4柱式リフト保守定期点検表',img:'tpl_lift4.jpg',
    match:eq=>{const n=String(eq.name||'');return /リフト/.test(n)&&/４柱|4柱|４ポール|4ポール/.test(n);},
-   checks:[],pickCheck:()=>-1,..._INSP_COMMON},
+   checks:[],pickCheck:()=>-1,..._INSP_COMMON,
+   form:_liftForm([1008,1085,1160],
+     [{label:'ドライブオン(※1)',x:86,y:381},{label:'ドライブオン無',x:328,y:381}],
+     [['油圧系統','シリンダー配管接続部のオイル漏れ',568,89],['','ポンプユニットの油漏れ・油量',597,89],
+      ['安全装置','爪・スプリングの変形・摩耗',568,463],['','回転軸への給油',597,463],['','安全棒の摩耗・損傷・曲がり',626,463],
+      ['ワイヤー・チェーン・チェーンホイール','錆・損傷・屈曲',568,799],['','給油の状態',597,799],['','外周の摩耗',626,799],
+      ['プーリー','外周の摩耗',695,799],['','回転状況',725,799],['','給油の状況',755,799],
+      ['受台・ビーム','受台の損傷',826,799],['','フリーホイールビームの損傷・曲がり',856,799],['','ドライブオンビームの損傷・曲がり（※1）',886,799,0],
+      ['フリーホイールエンドビーム（※1）','ロック装置の作動状況',959,799,0],['','給油の状況',989,799,0],['','緩みの状況',1018,799,0],
+      ['減圧弁','外観の破損・エアー圧',1090,799],
+      ['操作スイッチ（電動式のみ）','各スイッチの破損・機能',1165,799],
+      ['アンカーボルト','緩みの有無',1243,799]],767,
+     [[/ドライブオン無|ドライブオンなし/,1],[/ドライブオン/,0]])},
   // パンタ式（アーム無／アーム無(土間置)／アーム付／アヴェンタスのチェックは手書き）
   {id:'panta',label:'パンタ式リフト保守定期点検表',img:'tpl_panta.jpg',
    match:eq=>/パンタ/.test(String(eq.name||'')),
@@ -1527,6 +1562,7 @@ const INSPECTION_TEMPLATES=[
    form:{
      year:{x:922,y:205,w:66,size:26},month:{x:1024,y:205,w:42,size:26},day:{x:1112,y:205,w:30,size:26},
      kinds:[{label:'アーム無',x:92,y:381},{label:'アーム無(土間置)',x:253,y:381},{label:'アーム付',x:491,y:381},{label:'アヴェンタス',x:702,y:381}],
+     guess:[[/アヴェンタス/,3],[/土間/,1],[/アーム付/,2],[/アーム無/,0]],
      boxX:767,
      items:[
        {g:'油圧系統',label:'シリンダー配管接続部のオイル漏れ',y:549},
@@ -1555,11 +1591,31 @@ const INSPECTION_TEMPLATES=[
   // マルチユース（＝ドライブオンリフト）（フラットキット付／無のチェックは手書き）
   {id:'multi',label:'マルチユースリフト保守定期点検表（ドライブオンリフト）',img:'tpl_multi.jpg',
    match:eq=>/ドライブオン|マルチユース/.test(String(eq.name||'')),
-   checks:[],pickCheck:()=>-1,..._INSP_COMMON},
+   checks:[],pickCheck:()=>-1,..._INSP_COMMON,
+   form:_liftForm([995,1072,1162],
+     [{label:'フラットキット付',x:92,y:381},{label:'フラットキット無',x:310,y:381}],
+     [['油圧系統','シリンダー配管接続部のオイル漏れ',585,151],['','ポンプユニットの油漏れ・油量',614,151],
+      ['安全装置','爪の変形・摩耗',585,566],
+      ['リンク部','軸受の錆・摩耗・ガタ',585,834],['','給油の状態',614,834],
+      ['受台・アーム','傾き・左右高さの状況',692,834],['','ボードの損傷',721,834],['','アームの状況（アーム付のみ）',749,834],['','アタッチメントの状況',777,834],
+      ['スライドパッド（ローラー）','外周の摩耗',856,834],['','給油の状況',885,834],
+      ['操作スイッチ','スイッチの破損',965,834],['','コード被膜の破損・摩耗',995,834],['','各スイッチの機能',1025,834],
+      ['減圧弁','外観の破損・エアー圧',1100,834],
+      ['アンカーボルト','ゆるみの状況',1176,834]],834,
+     [[/フラットキット無|キット無/,1],[/フラットキット付|キット付/,0]])},
   // 埋設シリンダー式（アーム無／アーム付・FLATのチェックは手書き）
   {id:'buried',label:'埋設シリンダー式リフト保守定期点検表',img:'tpl_buried.jpg',
    match:eq=>{const n=String(eq.name||'');return /リフト/.test(n)&&/埋設/.test(n);},
-   checks:[],pickCheck:()=>-1,..._INSP_COMMON},
+   checks:[],pickCheck:()=>-1,..._INSP_COMMON,
+   form:_liftForm([1008,1085,1160],
+     [{label:'アーム無',x:92,y:381},{label:'アーム無(FLAT)',x:253,y:381},{label:'アーム付',x:491,y:381},{label:'アーム付(FLAT)',x:647,y:381}],
+     [['油圧系統','油漏れ',594],['','油量',624],
+      ['安全装置','爪の変形・摩耗',695],
+      ['受台・アーム','傾き・左右高さの状況',772],['','ボードの損傷（対象機種のみ）',800],['','アームロックの状況（対象機種のみ）',828],['','ゴムパッドの状況（対象機種のみ）',857],
+      ['操作スイッチ','スイッチの破損',929],['','コード被膜の破損・摩耗',959],['','各スイッチの機能',989],
+      ['減圧弁','外観の破損・エアー圧',1060],
+      ['ピットカバー','上下動作（FLAT仕様のみ）',1134,null,[1,3]]],767,
+     [[/アーム付.*FLAT|FLAT.*アーム付/i,3],[/アーム無.*FLAT|FLAT.*アーム無/i,1],[/アーム付/,2],[/アーム無/,0]])},
   // エアーコンプレッサー（タンク付きのレシプロ式）。この点検表には「ベイ」の欄がないため、
   // 型式・製造番号の下の空き罫線にベイを書く。
   {id:'comp_tank',label:'エアーコンプレッサー保守定期点検表',img:'tpl_comp_tank.jpg',
@@ -1568,7 +1624,19 @@ const INSPECTION_TEMPLATES=[
    customer:{x:205,y:240,w:330,h:75,size:28},
    model:{x:704,y:288,w:210,size:28},
    serial:{x:704,y:345,w:210,size:28},
-   bay:{x:612,y:374,w:300,size:24}},
+   bay:{x:612,y:374,w:300,size:24},
+   form:{
+     // 日付は令和（「平成」と印刷されている部分は白で隠して「令和」と書く）
+     reiwa:true,era:{x:866,y:207,w:48,h:24,text:'令和',size:22},
+     year:{x:918,y:229,w:36,size:24},month:{x:975,y:229,w:36,size:24},day:{x:1033,y:229,w:36,size:24},
+     kinds:[],boxX:0,guess:[],
+     items:_fItems([['本体','異常音・異常振動等の有無',505,431],['エアーフィルター','清掃',533,776],['コンプレッサーオイル','油量・汚れ',562,276],
+       ['ベルト','張り・摩耗・損傷',590,869],['安全弁','作動確認',677,181],['圧力スイッチ','作動点検',762,1088],['圧力計','作動点検',848,181],
+       ['配管系統','エアー漏れ',933,1088],['エアータンク','タンク内の水分・油分の除去',1131,712]],0),
+     good:{x:994,y:333,w:44,h:44},bad:{x:1060,y:333,w:44,h:44},ngs:[],
+     note:{x:170,w:432,size:24,ys:[1536,1565,1594]},
+     inspector:{x:672,y:1478,w:370,h:120,size:32}
+   }},
   // パッケージ式エアーコンプレッサー（DR付も同じ点検表）
   {id:'comp_pkg',label:'パッケージ式エアーコンプレッサー保守定期点検表',img:'tpl_comp_pkg.jpg',
    match:eq=>/パッケージコンプレッサー/.test(String(eq.name||'')),
@@ -1576,7 +1644,18 @@ const INSPECTION_TEMPLATES=[
    customer:{x:143,y:208,w:330,h:80,size:28},
    model:{x:704,y:260,w:210,size:28},
    serial:{x:704,y:317,w:210,size:28},
-   bay:{x:612,y:346,w:300,size:24}}
+   bay:{x:612,y:346,w:300,size:24},
+   form:{
+     reiwa:true,
+     year:{x:837,y:199,w:36,size:26},month:{x:932,y:199,w:36,size:26},day:{x:1027,y:206,w:36,size:26},
+     kinds:[],boxX:0,guess:[],
+     items:_fItems([['ベルト','張り・摩耗・損傷',562,119],['安全弁','作動確認',648,119],['圧力計','作動点検',734,119],['ドレントラップ','作動点検',820,119],
+       ['エアーフィルター','清掃',903,119],['コンプレッサーオイル','油量・汚れ',562,838],['圧力スイッチ','作動点検',648,838],['配管系統','エアー漏れ',734,838],
+       ['エアータンク','タンク内の水分・油分の除去',818,838],['本体','異常音・異常振動等の有無',903,838]],0),
+     good:{x:995,y:305,w:44,h:44},bad:{x:1058,y:305,w:44,h:44},ngs:[],
+     note:{x:137,w:435,size:24,ys:[1565,1594,1622]},
+     inspector:{x:770,y:1530,w:370,h:115,size:32}
+   }}
 ];
 
 /* ════ PDF出力（印刷画面から「PDFで保存」する方式） ════
@@ -1646,7 +1725,7 @@ function _inspectionPageHtml(eq,t,rec){
   const co=getCompany(eq.companyId),st=getStore(eq.companyId,eq.storeId);
   const customer=[co&&co.name,st&&st.name].filter(Boolean).join('\n');
   const ci=t.pickCheck?t.pickCheck(eq):-1;
-  const chk=(ci>=0&&t.checks[ci])?`<div class="insp-f" style="left:${_inspPct(t.checks[ci].x-2,INSPECTION_IMG_W)};top:${_inspPct(t.checks[ci].y-8,INSPECTION_IMG_H)};font-size:${(36/INSPECTION_IMG_W*100).toFixed(3)}cqw;font-weight:700">✓</div>`:'';
+  const chk=(!(rec&&t.form)&&ci>=0&&t.checks[ci])?`<div class="insp-f" style="left:${_inspPct(t.checks[ci].x-2,INSPECTION_IMG_W)};top:${_inspPct(t.checks[ci].y-8,INSPECTION_IMG_H)};font-size:${(36/INSPECTION_IMG_W*100).toFixed(3)}cqw;font-weight:700">✓</div>`:'';
   return `<div class="insp-page" style="container-type:inline-size"><img src="${t.img}" alt="">`+
     _inspField(t.customer,customer,true)+_inspField(t.model,eq.model)+_inspField(t.serial,eq.serial)+_inspField(t.bay,eq.bay)+chk+((rec&&t.form)?_inspFormHtml(rec,t.form):'')+`</div>`;
 }
@@ -1693,9 +1772,10 @@ function _inspSplitLines(text,size,w){
 function _inspFormHtml(r,f){
   let h='';
   const d=String(r.date||'').split('-');
-  if(d.length===3&&+d[0]){h+=_inspField(f.year,String(+d[0]))+_inspField(f.month,String(+d[1]))+_inspField(f.day,String(+d[2]));}
+  if(f.era)h+=`<div class="insp-f" style="left:${_inspPct(f.era.x,INSPECTION_IMG_W)};top:${_inspPct(f.era.y,INSPECTION_IMG_H)};width:${_inspPct(f.era.w,INSPECTION_IMG_W)};height:${_inspPct(f.era.h,INSPECTION_IMG_H)};background:#fff"></div>`+_inspField({x:f.era.x+1,y:f.era.y+f.era.h-3,w:f.era.w,size:f.era.size},f.era.text);
+  if(d.length===3&&+d[0]){h+=_inspField(f.year,String(f.reiwa?+d[0]-2018:+d[0]))+_inspField(f.month,String(+d[1]))+_inspField(f.day,String(+d[2]));}
   if(r.kind>=0&&f.kinds[r.kind])h+=_inspMark(f.kinds[r.kind].x,f.kinds[r.kind].y,'✓',34);
-  f.items.forEach((it,i)=>{const sy=(r.checks||{})[i];if(sy)h+=_inspMark(f.boxX,it.y,sy,(sy==='レ'||sy==='×')?24:22);});
+  f.items.forEach((it,i)=>{const sy=(r.checks||{})[i];if(sy)h+=_inspMark(it.x||f.boxX,it.y,sy,(sy==='レ'||sy==='×')?24:22);});
   if(r.result==='良')h+=_inspCircle(f.good.x,f.good.y,f.good.w,f.good.h);
   if(r.result==='否'){
     h+=_inspCircle(f.bad.x,f.bad.y,f.bad.w,f.bad.h);
@@ -1709,9 +1789,12 @@ function _inspFormHtml(r,f){
 }
 function _eqHasInspForm(eq){const t=_inspectionTemplateFor(eq);return !!(t&&t.form);}
 let _ifEditId=null,_ifState=null;
-function _inspGuessKind(eq){
+function _inspGuessKind(eq,t){
+  const f=t.form;if(!f.kinds.length)return -1;
   const n=String(eq.name||'')+' '+String(eq.model||'');
-  if(/アヴェンタス/.test(n))return 3;if(/土間/.test(n))return 1;if(/アーム付/.test(n))return 2;if(/アーム無|アーム無し/.test(n))return 0;return -1;
+  const pc=t.pickCheck?t.pickCheck(eq):-1;if(pc>=0&&pc<f.kinds.length)return pc;
+  for(const [re,idx] of (f.guess||[]))if(re.test(n))return idx;
+  return -1;
 }
 function openInspForm(editId){
   const eq=currentEq;if(!eq)return;
@@ -1720,7 +1803,7 @@ function openInspForm(editId){
   _ifEditId=rec?rec.id:null;
   const last=(eq.inspections||[]).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))).pop();
   let savedInspector='';try{savedInspector=localStorage.getItem('inspInspector')||'';}catch(e){}
-  _ifState={kind:rec?rec.kind:_inspGuessKind(eq),checks:Object.assign({},rec?rec.checks:{}),result:rec?rec.result:'',ng:rec?(rec.ng||''):''};
+  _ifState={kind:rec?rec.kind:_inspGuessKind(eq,t),checks:Object.assign({},rec?rec.checks:{}),result:rec?rec.result:'',ng:rec?(rec.ng||''):''};
   document.getElementById('if_date').value=rec?rec.date:new Date().toISOString().slice(0,10);
   document.getElementById('if_inspector').value=rec?(rec.inspector||''):((last&&last.inspector)||savedInspector);
   document.getElementById('if_note').value=rec?(rec.note||''):'';
@@ -1729,9 +1812,10 @@ function openInspForm(editId){
   document.getElementById('inspFormOverlay').classList.add('show');
 }
 function closeInspForm(){document.getElementById('inspFormOverlay').classList.remove('show');_ifEditId=null;}
-function _ifItemOff(it){const k=_ifState.kind;return it.only!=null&&k>=0&&k!==it.only;}
+function _ifItemOff(it){const k=_ifState.kind,o=it.only;if(o==null||k<0)return false;return Array.isArray(o)?!o.includes(k):k!==o;}
 function renderInspForm(){
   const eq=currentEq,f=_inspectionTemplateFor(eq).form,st=_ifState;
+  document.getElementById('ifKindsWrap').style.display=f.kinds.length?'':'none';
   document.getElementById('ifKinds').innerHTML=f.kinds.map((k,i)=>`<button type="button" class="if-chip${st.kind===i?' on':''}" onclick="inspFormKind(${i})">${k.label}</button>`).join('');
   document.getElementById('ifItems').innerHTML=f.items.map((it,i)=>{
     const off=_ifItemOff(it);
@@ -1822,7 +1906,7 @@ function printInspectionSheet(){
   setTimeout(done,60000);
 }
 
-const APP_BUILD='2026-12-01a';
+const APP_BUILD='2026-12-01b';
 // 【新表示の試験運用】写真のDrive保存状態の表示と、通知の出し方を新しくしたもの。
 // まず利用者の端末だけで試すため、URLに ?beta=1 を付けて開いた端末でのみ有効にする
 // （以後その端末では記憶される。?beta=0 で元の表示に戻る）。問題なければ全員に有効化する。
