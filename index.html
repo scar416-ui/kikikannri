@@ -1906,7 +1906,7 @@ function printInspectionSheet(){
   setTimeout(done,60000);
 }
 
-const APP_BUILD='2026-12-01b';
+const APP_BUILD='2026-12-02a';
 // 【新表示の試験運用】写真のDrive保存状態の表示と、通知の出し方を新しくしたもの。
 // まず利用者の端末だけで試すため、URLに ?beta=1 を付けて開いた端末でのみ有効にする
 // （以後その端末では記憶される。?beta=0 で元の表示に戻る）。問題なければ全員に有効化する。
@@ -3742,6 +3742,7 @@ async function _processPendingQueue(){
     // 保存完了を待っている機器の写真を最優先。次に、失敗の少ないもの・古いものから
     items.sort((a,b)=>((b.eqId===_queuePriorityEqId)-(a.eqId===_queuePriorityEqId))||((a.failCount||0)-(b.failCount||0))||((a.id||0)-(b.id||0)));
     for(const item of items){
+      await _queueWaitIfPaused();
       if(item.status==='pending'){
         // 前の版で「元写真を読み込めない（The object can not be found here.）」と記録された送信待ちは、
         // 再試行しても戻らないので、待たずにすぐ「撮り直し」扱いにする（下の保留処理で機器に印を付けて外す）
@@ -5818,6 +5819,35 @@ else _populateMfgSelects();
    戻り値：'done'（すべて保存済み）／'later'（あとで送る）／'retake'（撮り直す） */
 const DRIVE_WAIT_LATER_MS=30000;
 let _queuePriorityEqId=null;
+/* 機器データの保存中は、写真の「新しい」送信を一時停止する（2026-12-02）。
+   写真のバックグラウンド送信が携帯回線の上りを埋めると、小さな機器データの保存の返事待ちまで
+   遅れ、「あとで送る」の選択肢がなかなか出なかった。保存が終われば自動で再開する（最大20秒で必ず再開）。 */
+let _queuePausedUntil=0,_lastEqSaveMs=0;
+async function _queueWaitIfPaused(){
+  while(Date.now()<_queuePausedUntil)await new Promise(r=>setTimeout(r,200));
+}
+// 保存ボタンを押した直後に待ち画面を出し、機器データの保存が終わるまで写真送信を止める
+async function _saveEqWithWait(eq){
+  _driveWaitShow('💾 機器情報を保存中…','クラウドへ保存しています。このまま少しお待ちください。',[]);
+  _queuePausedUntil=Date.now()+20000;
+  const t0=performance.now();
+  let ok=false;
+  try{ok=await _saveEq(eq);}finally{
+    _lastEqSaveMs=Math.round(performance.now()-t0);
+    _queuePausedUntil=0;
+    if(!ok)_driveWaitHide();
+  }
+  console.log('[保存時間] 機器データの保存：'+_lastEqSaveMs+'ms');
+  return ok;
+}
+// 送信待ちが無いかを、写真の中身を読まずに件数だけで確認する（大きな写真データを読み込まない）
+async function _countPendingPhotos(){
+  const dbh=await _openPendingDB();
+  return new Promise((resolve,reject)=>{
+    const rq=dbh.transaction(PENDING_STORE,'readonly').objectStore(PENDING_STORE).count();
+    rq.onsuccess=()=>resolve(rq.result);rq.onerror=()=>reject(rq.error);
+  });
+}
 function _driveWaitShow(title,msg,buttons){
   document.getElementById('dwTitle').textContent=title;
   document.getElementById('dwMsg').innerHTML=msg;
@@ -5835,8 +5865,9 @@ function _driveWaitHide(){document.getElementById('driveWaitOverlay').classList.
 async function _waitForDriveSave(eqId){
   // 端末内の送信待ちを読めなかった場合は null（＝確認できない）。空とみなして「保存済み」と誤って伝えない。
   const mine=async()=>{try{return (await _getAllPendingPhotos()).filter(it=>it.eqId===eqId);}catch(e){console.warn('送信待ちの確認に失敗:',e);return null;}};
+  try{if((await _countPendingPhotos())===0){_driveWaitHide();return 'done';}}catch(e){/* 件数を数えられなければ、下の通常の確認へ */}
   let items=await mine();
-  if(items&&items.length===0)return 'done';
+  if(items&&items.length===0){_driveWaitHide();return 'done';}
   let total=items?items.length:0;
   const startedAt=Date.now();
   _queuePriorityEqId=eqId; // この機器の写真を先に送る
@@ -5884,6 +5915,7 @@ async function _waitForDriveSave(eqId){
       if(held.length)lines.push(`⚠ 撮り直しが必要：${held.length}枚`);
       if(offline)lines.push('📴 電波が届いていません');
       else if(slow)lines.push('電波が弱いため時間がかかっています');
+      if(_lastEqSaveMs)lines.push(`<span style="font-size:11px;color:var(--gray-500)">（機器データの保存：${(_lastEqSaveMs/1000).toFixed(1)}秒）</span>`);
       lines.push('<span style="font-size:12px;color:var(--gray-500)">Driveに高画質で保存されたことを確認してから登録を完了します。待たずに進めたい場合は「あとで送る」を押してください（写真はこの端末に残り、自動でDriveへ送られます）。</span>');
       _driveWaitShow('☁️ Driveに保存中…',lines.join('<br>'),
         [{...later,label:'あとで送る（この端末に残して自動で送信）'}]);
@@ -5940,7 +5972,7 @@ async function saveEquipment(ev){
         }
       });
       currentEq.photos.extra=modalPhotos.extra;
-      const ok=await _saveEq(currentEq);
+      const ok=await _saveEqWithWait(currentEq);
       if(!ok){
         // クラウド保存に失敗した場合はローカルの変更を巻き戻し、モーダルは開いたままにする
         Object.assign(currentEq,backup);
@@ -5957,6 +5989,7 @@ async function saveEquipment(ev){
         if(r==='retake'){showToast('写真を撮り直してください（機器の内容は保存済みです）','info');renderDetail();renderList();return;}
         showToast(r==='done'?'✅ 機器情報を更新し、写真をDriveに保存しました':'✅ 機器情報を更新しました（写真は電波が戻ったらDriveへ送ります）',r==='done'?'success':'info');
       }else{
+        _driveWaitHide();
         showToast('✅ 機器情報を更新しました','success');
       }
       renderDetail();renderList();
@@ -5967,7 +6000,7 @@ async function saveEquipment(ev){
         photos:{'全体':modalPhotos['全体']||null,'銘板':modalPhotos['銘板']||null,extra:modalPhotos.extra},
         maintenance:[]
       };
-      const ok=await _saveEq(eq);
+      const ok=await _saveEqWithWait(eq);
       if(!ok){
         // クラウドへの保存が確認できるまではローカル一覧にも追加しない
         // （追加してしまうと、次のonSnapshotでサーバー側の古いデータに
@@ -5992,12 +6025,14 @@ async function saveEquipment(ev){
         }
         showToast(r==='done'?'✅ 機器を登録し、写真をDriveに保存しました':'✅ 機器を登録しました（写真は電波が戻ったらDriveへ送ります）',r==='done'?'success':'info');
       }else{
+        _driveWaitHide();
         showToast('✅ 機器を登録しました','success');
       }
       renderList();
     }
     simulateCloudSync();closeModal();
   }finally{
+    _queuePausedUntil=0;
     if(btn){btn.disabled=false;btn.innerHTML=_origLabel;}
   }
 }
